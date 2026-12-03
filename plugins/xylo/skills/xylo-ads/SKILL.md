@@ -319,6 +319,8 @@ The hierarchy: **Campaign → Ad Set → Ad → Creative**. Build top-down. All 
 
 **Advantage+ catalog campaigns.** Create with `promoted_object: {product_catalog_id}` (catalogs via `query({channel:"meta", resource:"catalog", mode:"list"})`). Campaign reads return `promoted_object`, and a deep duplicate keeps it. It is set at creation.
 
+**Building a product set.** `create({channel:"meta", resource:"product_set", params:{ad_account_id, catalog_id, name, filter}})` makes a filtered slice of a catalog — the thing a DPA / Advantage+ Catalog ad set then promotes via `promoted_object: {product_catalog_id, product_set_id}`, and an ad can pin as `creative.product_set_id`. `filter` is the complete rule object, e.g. `{"retailer_id":{"is_any":["sku-1","sku-2"]}}`, `{"product_type":{"i_contains":"shirt"}}`, `{"brand":{"eq":"Acme"}}`, `{"price_amount":{"lte":5000}}` (price x 100), `{"availability":{"eq":"in stock"}}`, `{"custom_label_0":{"is_any":["winner"]}}`, or an `{"and":[...]}` / `{"or":[...]}` of those; Meta's own JSON string of a rule is accepted too. **For a DPA test off a ranked report, pass the winning SKUs as `retailer_ids`** — Xylo turns the list into the equivalent `retailer_id is_any` rule (these are catalog `retailer_id`s, which is exactly what the insights `product_id` breakdown reports). `update({channel:"meta", resource:"product_set", params:{product_set_id, name?, filter?}})` edits one in place, so every ad set and ad already pointed at it stays pointed at it — but **Meta replaces the whole filter**, so send the complete new rule, never just your additions. `delete({channel:"meta", resource:"product_set"})` previews then deletes; Meta itself refuses a set a live ad or shop collection still uses (error 801) and Xylo never overrides that. Both writes refuse unless the catalog is one the ad account can reach, and `params.dry_run` previews Xylo-side (Meta has no `validate_only` on these edges) by returning the exact Graph call in `would_send`. `product_count` reads back 0 for a minute or two while Meta matches the rule; a persistent 0 means the rule matches nothing and ads on the set will not deliver.
+
 ### Reach & frequency (Reservation)
 
 A Reservation buy fixes the price and reach of a flight in one country under a hard frequency cap (the TV-style buy). Only ad accounts whose `accounts({channel:"meta", action:"details"})` `capabilities` include `CAN_USE_REACH_AND_FREQUENCY` can book one.
@@ -449,6 +451,8 @@ Three mechanisms — pick by scope:
 | Read all 4 Personalized-destinations toggles                      | `query` ad `mode:"get"` `detail:"full"` -> `personalized_destinations` |
 | Read whether "Add catalog items" is on, and which product set     | `query` ad `mode:"get"` `detail:"full"` -> `catalog_items` |
 | REMOVE "Add catalog items" + its product set from an ad           | `update` ad `mode:"single"` + `creative.product_extensions:false` |
+| Build a product set (filter a catalog, e.g. winning SKUs)          | `create` `resource:"product_set"` + `filter` or `retailer_ids` |
+| Change a product set's rule or name, keeping its id                | `update` `resource:"product_set"` + `filter` / `name` |
 | Clone an ad's exact setup but swap in new media                  | `query` ad `mode:"get"` + `detail:"full"` → `create` ad `mode:"bulk"` |
 | Update many existing ads (pause, swap creative, …)              | `update` ad `mode:"bulk"`     |
 | Edit text/URL on an existing ad, same creative shape             | `update` ad `mode:"single"`   |
